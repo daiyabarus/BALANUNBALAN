@@ -18,7 +18,7 @@ class CellKpi:
     dl_thp_den: float
     avg_ta: float
     cell_availability: float
-    
+
     @property
     def user_dl_throughput(self) -> float:
         """Calculate user DL throughput"""
@@ -39,7 +39,7 @@ class AggregatedKpi:
     status: str = "Balance"
     ta_profile: str = "stepping"
     remark: str = ""
-    
+
     def __post_init__(self):
         """Validate data types"""
         if not isinstance(self.towerid, str):
@@ -55,10 +55,10 @@ class TowerSectorKey:
     """Composite key for tower-sector grouping"""
     towerid: str
     sector: str
-    
+
     def __hash__(self):
         return hash((self.towerid, self.sector))
-    
+
     def __eq__(self, other):
         if not isinstance(other, TowerSectorKey):
             return False

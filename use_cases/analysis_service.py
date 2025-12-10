@@ -25,16 +25,6 @@ class AnalysisService:
     def analyze(self, tdd_file: str, fdd_file: str, output_file: str) -> str:
         """
         Execute complete analysis workflow
-
-        Steps:
-        1. Load and merge CSV files
-        2. Convert to entities
-        3. Calculate throughput
-        4. Aggregate by tower-sector-band
-        5. Calculate balance status
-        6. Calculate TA profile
-        7. Assign remarks
-        8. Save results
         """
         # Step 1: Load and merge data
         df = self.repository.load_and_merge(tdd_file, fdd_file)
@@ -48,7 +38,7 @@ class AnalysisService:
         # Step 4: Aggregate by tower-sector-band
         aggregated_kpis = self.throughput_analyzer.aggregate_throughput(aggregated_kpis)
 
-        # Step 5: Calculate balance status (updated logic)
+        # Step 5: Calculate balance status
         aggregated_kpis = self.throughput_analyzer.calculate_balance_status(aggregated_kpis)
 
         # Step 6: Calculate TA profile
@@ -84,10 +74,18 @@ class AnalysisService:
         return aggregated
 
     def _kpis_to_dataframe(self, kpis: List[AggregatedKpi]) -> pd.DataFrame:
-        """Convert list of aggregated KPIs to DataFrame"""
+        """Convert list of aggregated KPIs to DataFrame + FLAG"""
         data = []
 
         for kpi in kpis:
+            # FLAG:
+            # Balance & stepping  -> OK
+            # lainnya             -> NOK
+            if kpi.status == "Balance" and kpi.ta_profile.lower() == "stepping":
+                flag = "OK"
+            else:
+                flag = "NOK"
+
             data.append({
                 "towerid": kpi.towerid,
                 "sector": kpi.sector,
@@ -97,6 +95,7 @@ class AnalysisService:
                 "avg_ta": round(kpi.avg_ta, 2),
                 "ta_profile": kpi.ta_profile,
                 "remark": kpi.remark,
+                "flag": flag,
             })
 
         return pd.DataFrame(data)

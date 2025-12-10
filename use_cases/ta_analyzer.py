@@ -17,13 +17,10 @@ class TaAnalyzer:
         """
         Calculate TA profile (stepping/unstepping) for each tower-sector-band.
 
-        Rule:
-        - Kelompokkan per tower-sector.
-        - Jika hanya 1 band → default "stepping" (tidak bisa banding antar band).
-        - Jika >1 band:
-          * Hitung rata-rata avg_ta sektor.
-          * Band dianggap "unstepping" jika deviasi relatif terhadap rata-rata
-            lebih besar dari ta_gap_threshold (%), selain itu "stepping".
+        - Menggunakan semua band (termasuk 850).
+        - Jika hanya 1 band → stepping.
+        - Jika >1 band → band unstepping bila deviasi TA dari rata-rata
+          sektor > ta_gap_threshold (%).
         """
         tower_sector_groups = defaultdict(list)
         for kpi in kpis:
@@ -32,11 +29,9 @@ class TaAnalyzer:
 
         for ts_key, group in tower_sector_groups.items():
             if len(group) == 1:
-                # Only one band, default to stepping
                 group[0].ta_profile = "stepping"
                 continue
 
-            # Average TA for this tower-sector
             avg_ta_sector = sum(k.avg_ta for k in group) / len(group)
 
             for kpi in group:

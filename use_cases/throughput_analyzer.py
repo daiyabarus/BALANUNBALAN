@@ -10,6 +10,10 @@ from domain.entities import AggregatedKpi, TowerSectorKey
 from domain.config import config
 
 
+# Band yang dipakai untuk kalkulasi balance
+BALANCE_BANDS = {"1800", "2100", "2300F1", "2300F2"}
+
+
 class ThroughputAnalyzer:
     """Analyzes throughput and determines balance status"""
 
@@ -47,11 +51,12 @@ class ThroughputAnalyzer:
         Calculate throughput balance status for each tower-sector-band.
 
         Rule:
-        - Hitung rata-rata throughput per tower-sector.
-        - Band dianggap "Unbalance" jika deviasi relatif terhadap rata-rata
-          lebih besar dari throughput_gap_threshold (%).
-        - Dengan demikian tidak ada band yang otomatis "Balance" hanya karena
-          throughput-nya paling rendah; semua ikut aturan gap terhadap rata-rata.
+        - Hanya band 1800, 2100, 2300F1, 2300F2 yang dipakai
+          untuk menghitung average throughput sektor.
+        - Band 850 selalu diberi status "Balance" dan tidak mempengaruhi
+          status sektor.
+        - Band yang dihitung dianggap "Unbalance" jika deviasi relatif
+          terhadap rata-rata (> throughput_gap_threshold %).
         """
         tower_sector_groups: Dict[TowerSectorKey, List[AggregatedKpi]] = defaultdict(list)
         for kpi in kpis:
@@ -59,23 +64,45 @@ class ThroughputAnalyzer:
             tower_sector_groups[key].append(kpi)
 
         for ts_key, group in tower_sector_groups.items():
-            if len(group) == 1:
-                # Only one band, automatically balanced
-                group[0].status = "Balance"
+            balance_candidates = [k for k in group if k.band in BALANCE_BANDS]
+
+            if not balance_candidates:
+                # Tidak ada band non‑850, semua dianggap Balance
+                for kpi in group:
+                    kpi.status = "Balance"
                 continue
 
-            # Average throughput for this tower-sector
-            avg_sector_tp = sum(k.user_dl_throughput for k in group) / len(group)
+            if len(balance_candidates) == 1:
+                # Hanya ada satu band non‑850, dia Balance secara default
+                balance_candidates[0].status = "Balance"
+                for kpi in group:
+                    if kpi not in balance_candidates:
+                        kpi.status = "Balance"
+                continue
 
-            for kpi in group:
+            avg_sector_tp = (
+                sum(k.user_dl_throughput for k in balance_candidates)
+                / len(balance_candidates)
+            )
+
+            for kpi in balance_candidates:
                 if avg_sector_tp == 0:
                     gap_pct = 0
                 else:
-                    gap_pct = abs(kpi.user_dl_throughput - avg_sector_tp) / avg_sector_tp * 100
+                    gap_pct = (
+                        abs(kpi.user_dl_throughput - avg_sector_tp)
+                        / avg_sector_tp
+                        * 100
+                    )
 
                 if gap_pct > config.throughput_gap_threshold:
                     kpi.status = "Unbalance"
                 else:
+                    kpi.status = "Balance"
+
+            # Band lain (misal 850) tidak ikut perhitungan → set Balance
+            for kpi in group:
+                if kpi not in balance_candidates:
                     kpi.status = "Balance"
 
         return kpis
@@ -84,9 +111,8 @@ class ThroughputAnalyzer:
         """
         Get overall balance status for each tower-sector combination.
 
-        Returns "Balance" only if ALL bands are balanced, otherwise "Unbalance".
-        Ini memastikan jika ada satu band saja Unbalance,
-        semua remark di sektor tersebut memakai kategori optimasi.
+        Returns "Balance" only if ALL non-850 bands are balanced.
+        Band 850 tidak mempengaruhi status sektor.
         """
         status_map: Dict[TowerSectorKey, str] = {}
 
@@ -96,7 +122,12 @@ class ThroughputAnalyzer:
             tower_sector_groups[key].append(kpi)
 
         for ts_key, group in tower_sector_groups.items():
-            has_unbalance = any(kpi.status == "Unbalance" for kpi in group)
+            non_850 = [k for k in group if k.band in BALANCE_BANDS]
+            if not non_850:
+                status_map[ts_key] = "Balance"
+                continue
+
+            has_unbalance = any(kpi.status == "Unbalance" for kpi in non_850)
             status_map[ts_key] = "Unbalance" if has_unbalance else "Balance"
 
         return status_map

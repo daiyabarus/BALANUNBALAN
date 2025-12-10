@@ -21,13 +21,14 @@ class RemarkAssigner:
         Assign remarks to each KPI based on business rules
 
         Rules (in priority order):
-        1. Cell_Availability > 50 and User_DL_Throughput == 0 → "Sleeping Cells"
+        1. Cell_Availability > threshold and User_DL_Throughput == 0 → "Sleeping Cells"
         2. Cell_Availability == 0 and User_DL_Throughput == 0 → "Cells Disabled"
-        3. User_DL_Throughput < 3 and all bands balanced → "LTC Need Add Band"
-        4. User_DL_Throughput < 3 and any band unbalanced → "LTC Need Optimizations"
-        5. User_DL_Throughput >= 3 and all bands balanced → "OK"
-        6. User_DL_Throughput >= 3 and any band unbalanced → "Need Optimizations"
-        7. Otherwise → "Non LTC"
+        3. Band 850 & User_DL_Throughput < 1.5 → "LTC Need Optimizations"
+        4. (Non‑850) User_DL_Throughput < 3 and sector Balance → "LTC Need Add Band"
+        5. (Non‑850) User_DL_Throughput < 3 and sector Unbalance → "LTC Need Optimizations"
+        6. (Non‑850) User_DL_Throughput >= 3 and sector Balance → "OK"
+        7. (Non‑850) User_DL_Throughput >= 3 and sector Unbalance → "Need Optimizations"
+        8. Otherwise → "Non LTC"
         """
 
         for kpi in kpis:
@@ -47,39 +48,46 @@ class RemarkAssigner:
                 kpi.remark = "Cells Disabled"
                 continue
 
-            # Rule 3: LTC Need Add Band
-            if (
-                kpi.user_dl_throughput < config.low_throughput_threshold
-                and sector_status == "Balance"
-            ):
-                kpi.remark = "LTC Need Add Band"
-                continue
-
-            # Rule 4: LTC Need Optimizations
-            if (
-                kpi.user_dl_throughput < config.low_throughput_threshold
-                and sector_status == "Unbalance"
-            ):
+            # Rule 3: Band 850 throughput < 1.5 Mbps → LTC Need Optimizations
+            if kpi.band == "850" and kpi.user_dl_throughput < 1.5:
                 kpi.remark = "LTC Need Optimizations"
                 continue
 
-            # Rule 5: OK
-            if (
-                kpi.user_dl_throughput >= config.low_throughput_threshold
-                and sector_status == "Balance"
-            ):
-                kpi.remark = "OK"
-                continue
+            # Untuk band selain 850, pakai rule LTC/non-LTC
+            if kpi.band != "850":
+                # Rule 4: LTC Need Add Band
+                if (
+                    kpi.user_dl_throughput < config.low_throughput_threshold
+                    and sector_status == "Balance"
+                ):
+                    kpi.remark = "LTC Need Add Band"
+                    continue
 
-            # Rule 6: Need Optimizations
-            if (
-                kpi.user_dl_throughput >= config.low_throughput_threshold
-                and sector_status == "Unbalance"
-            ):
-                kpi.remark = "Need Optimizations"
-                continue
+                # Rule 5: LTC Need Optimizations
+                if (
+                    kpi.user_dl_throughput < config.low_throughput_threshold
+                    and sector_status == "Unbalance"
+                ):
+                    kpi.remark = "LTC Need Optimizations"
+                    continue
 
-            # Rule 7: Non LTC (default)
+                # Rule 6: OK
+                if (
+                    kpi.user_dl_throughput >= config.low_throughput_threshold
+                    and sector_status == "Balance"
+                ):
+                    kpi.remark = "OK"
+                    continue
+
+                # Rule 7: Need Optimizations
+                if (
+                    kpi.user_dl_throughput >= config.low_throughput_threshold
+                    and sector_status == "Unbalance"
+                ):
+                    kpi.remark = "Need Optimizations"
+                    continue
+
+            # Rule 8: Non LTC
             kpi.remark = "Non LTC"
 
         return kpis
